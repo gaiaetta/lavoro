@@ -206,9 +206,15 @@
         }
 
         .summary-card div {
-            font-size: 1.1rem;
+            font-size: 1.05rem;
             font-weight: bold;
             color: var(--primary);
+            line-height: 1.5;
+        }
+
+        .summary-item {
+            display: inline-block;
+            white-space: nowrap;
         }
 
         .summary-sub {
@@ -261,27 +267,28 @@
         <div class="summary-card">
             <span>Riepilogo Settimanale</span>
             <div>
-                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-week">0h 00m</strong></span>
+                <span class="summary-item" style="color: var(--primary);">Lavorate: <strong id="summary-worked-week">0h 00m</strong></span>
                 <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
-                <span style="display:inline; color: #555;">Contrattuali: <strong>30h</strong></span>
+                <span class="summary-item" style="color: #555;">Contrattuali: <strong>30h</strong></span>
             </div>
+            <span class="summary-sub">Include Lavoro, Festivo, Malattia e Ferie</span>
         </div>
         <div class="summary-card">
             <span>Riepilogo Mensile</span>
             <div>
-                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-month">0h 00m</strong></span>
+                <span class="summary-item" style="color: var(--primary);">Lavorate: <strong id="summary-worked-month">0h 00m</strong></span>
                 <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
-                <span style="display:inline; color: #555;">Contrattuali: <strong id="summary-target-month">0h</strong></span>
+                <span class="summary-item" style="color: #555;">Contrattuali: <strong id="summary-target-month">0h</strong></span>
             </div>
         </div>
         <div class="summary-card">
             <span>Festivi, Malattia e Ferie (Mese)</span>
             <div>
-                <span style="display:inline; color: var(--holiday-badge);">Festivi: <strong id="summary-holidays-month">0g</strong></span>
+                <span class="summary-item" style="color: var(--holiday-badge);">Festivi: <strong id="summary-holidays-month">0g</strong></span>
                 <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
-                <span style="display:inline; color: var(--sick-badge);">Malattia: <strong id="summary-sick-month">0g (<span id="summary-sick-hours">0h 00m</span>)</strong></span>
+                <span class="summary-item" style="color: var(--sick-badge);">Malattia: <strong id="summary-sick-month">0g</strong> (<strong id="summary-sick-hours">0h 00m</strong>)</span>
                 <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
-                <span style="display:inline; color: var(--vacation-badge);">Ferie: <strong id="summary-vacation-month">0g (<span id="summary-vacation-hours">0h 00m</span>)</strong></span>
+                <span class="summary-item" style="color: var(--vacation-badge);">Ferie: <strong id="summary-vacation-month">0g</strong> (<strong id="summary-vacation-hours">0h 00m</strong>)</span>
             </div>
             <span class="summary-sub">Totale ore Ferie + Malattia: <strong id="summary-leave-total-hours">0h 00m</strong></span>
         </div>
@@ -419,19 +426,16 @@
             return stato === 'festivo';
         }
 
-        // Restituisce i minuti calcolati dall'orario (ingresso, uscita, pausa)
         function getMinutiDaOrario(row) {
             return calcolaMinuti(row.ingresso, row.uscita, Boolean(row.pausa));
         }
 
-        // Restituisce i minuti validi per il giorno in base allo stato
         function getMinutiGiorno(row) {
             const stato = row.stato || 'lavoro';
             if (stato === 'festivo') return MINUTI_FESTIVO;
             return getMinutiDaOrario(row);
         }
 
-        // Restituisce i minuti da conteggiare come ore lavorate (Lavoro + Festivo)
         function getMinutiLavoratiGiorno(row) {
             const stato = row.stato || 'lavoro';
             if (stato === 'festivo') return MINUTI_FESTIVO;
@@ -513,11 +517,16 @@
                 row.ingresso = '';
                 row.uscita = '';
                 row.pausa = false;
-            } else if (!row.ingresso) {
-                const [y, m, d] = row.date.split('-').map(Number);
-                const dayOfWeek = new Date(y, m - 1, d).getDay();
-                if (dayOfWeek >= 1 && dayOfWeek <= 5) {
-                    row.ingresso = '08:30';
+            } else {
+                if (!row.ingresso) {
+                    const [y, m, d] = row.date.split('-').map(Number);
+                    const dayOfWeek = new Date(y, m - 1, d).getDay();
+                    if (dayOfWeek >= 1 && dayOfWeek <= 5) {
+                        row.ingresso = '08:30';
+                    }
+                }
+                if ((nuovoStato === 'malattia' || nuovoStato === 'ferie') && row.ingresso && !row.uscita) {
+                    row.uscita = '14:30';
                 }
             }
 
@@ -530,7 +539,7 @@
             const data = JSON.parse(localStorage.getItem(storageKey)) || [];
 
             let minLavoratiMese = 0;
-            let minLavoratiSettimana = 0;
+            let minTotaliSettimana = 0;
             let giorniLavorativiConteggiati = 0;
             let giorniFestivi = 0;
             let giorniMalattia = 0;
@@ -561,7 +570,7 @@
                 minLavoratiMese += minLavGiorno;
 
                 if (getWeekNumber(dateObj) === currentWeekNumber && dateObj.getFullYear() === today.getFullYear()) {
-                    minLavoratiSettimana += minLavGiorno;
+                    minTotaliSettimana += getMinutiGiorno(row);
                 }
 
                 if (dayOfWeek >= 1 && dayOfWeek <= 5) {
@@ -571,7 +580,7 @@
 
             const targetMinutiMese = (giorniLavorativiConteggiati / 5) * 30 * 60;
 
-            document.getElementById('summary-worked-week').innerText = formattareMinuti(minLavoratiSettimana);
+            document.getElementById('summary-worked-week').innerText = formattareMinuti(minTotaliSettimana);
             document.getElementById('summary-worked-month').innerText = formattareMinuti(minLavoratiMese);
             document.getElementById('summary-target-month').innerText = `${Math.round(targetMinutiMese / 60)}h`;
             document.getElementById('summary-holidays-month').innerText = `${giorniFestivi}g`;
@@ -729,7 +738,7 @@
                 if (!orePerSettimana[weekNum]) {
                     orePerSettimana[weekNum] = 0;
                 }
-                orePerSettimana[weekNum] += getMinutiLavoratiGiorno(row);
+                orePerSettimana[weekNum] += getMinutiGiorno(row);
 
                 tableRows.push([
                     formatDateIT(row.date),
@@ -772,7 +781,7 @@
 
             doc.autoTable({
                 startY: finalY + 4,
-                head: [['Periodo', 'Ore Lavorate']],
+                head: [['Periodo', 'Ore Totali']],
                 body: summaryRows,
                 theme: 'plain',
                 headStyles: { fillColor: [220, 224, 230], textColor: [44, 62, 80], fontStyle: 'bold' },
