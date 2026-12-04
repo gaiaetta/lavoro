@@ -106,6 +106,8 @@
         .btn-success:hover { background-color: #219150; }
         .btn-secondary { background-color: #7f8c8d; }
         .btn-secondary:hover { background-color: #6c7a7d; }
+        .btn-warning { background-color: #d97706; }
+        .btn-warning:hover { background-color: #b45309; }
 
         .table-container { overflow-x: auto; }
 
@@ -221,6 +223,7 @@
             display: flex;
             gap: 10px;
             align-items: center;
+            flex-wrap: wrap;
         }
     </style>
 </head>
@@ -283,6 +286,7 @@
                 <input type="month" id="month-select" onchange="caricaMese()">
             </div>
             <div class="toolbar-right">
+                <button class="btn btn-warning" onclick="ripristinaMese()">Ripristina Mese</button>
                 <button class="btn btn-secondary" onclick="aggiungiRigaGiorno()">+ Aggiungi Giorno</button>
                 <button class="btn" onclick="esportaPDF()">Esporta PDF per Datore</button>
             </div>
@@ -344,10 +348,7 @@
             return `presenze_${yearMonth}`;
         }
 
-        function inizializzaMese(yearMonth) {
-            const storageKey = getStorageKey(yearMonth);
-            if (localStorage.getItem(storageKey)) return;
-
+        function creaDatiMese(yearMonth) {
             const [year, month] = yearMonth.split('-').map(Number);
             const daysInMonth = new Date(year, month, 0).getDate();
             const data = [];
@@ -372,7 +373,30 @@
                 });
             }
 
+            return data;
+        }
+
+        function inizializzaMese(yearMonth) {
+            const storageKey = getStorageKey(yearMonth);
+            if (localStorage.getItem(storageKey)) return;
+
+            const data = creaDatiMese(yearMonth);
             localStorage.setItem(storageKey, JSON.stringify(data));
+        }
+
+        function ripristinaMese() {
+            const selectedMonth = document.getElementById('month-select').value || currentYearMonth;
+            if (!selectedMonth) return;
+
+            if (!confirm(`Vuoi ripristinare tutti i giorni del mese ${selectedMonth} ai valori iniziali? Eventuali modifiche salvate per questo mese verranno sovrascritte.`)) {
+                return;
+            }
+
+            currentYearMonth = selectedMonth;
+            const storageKey = getStorageKey(currentYearMonth);
+            const data = creaDatiMese(currentYearMonth);
+            localStorage.setItem(storageKey, JSON.stringify(data));
+            caricaMese();
         }
 
         function getWeekNumber(d) {
