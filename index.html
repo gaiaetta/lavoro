@@ -21,6 +21,8 @@
             --holiday-badge: #d97706;
             --sick-bg: #fef2f2;
             --sick-badge: #dc2626;
+            --vacation-bg: #eff6ff;
+            --vacation-badge: #2563eb;
         }
 
         * {
@@ -135,6 +137,10 @@
             background-color: var(--sick-bg);
         }
 
+        tr.stato-ferie {
+            background-color: var(--vacation-bg);
+        }
+
         input[type="time"], input[type="date"], input[type="month"], select.status-select {
             padding: 5px 8px;
             border: 1px solid var(--border);
@@ -158,6 +164,12 @@
         select.status-select.malattia {
             border-color: var(--sick-badge);
             color: var(--sick-badge);
+            font-weight: 600;
+        }
+
+        select.status-select.ferie {
+            border-color: var(--vacation-badge);
+            color: var(--vacation-badge);
             font-weight: 600;
         }
 
@@ -192,7 +204,7 @@
         }
 
         .summary-card div {
-            font-size: 1.2rem;
+            font-size: 1.15rem;
             font-weight: bold;
             color: var(--primary);
         }
@@ -252,11 +264,13 @@
             </div>
         </div>
         <div class="summary-card">
-            <span>Festivi e Malattia (Mese)</span>
+            <span>Festivi, Malattia e Ferie (Mese)</span>
             <div>
                 <span style="display:inline; color: var(--holiday-badge);">Festivi: <strong id="summary-holidays-month">0g</strong></span>
-                <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
+                <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
                 <span style="display:inline; color: var(--sick-badge);">Malattia: <strong id="summary-sick-month">0g</strong></span>
+                <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
+                <span style="display:inline; color: var(--vacation-badge);">Ferie: <strong id="summary-vacation-month">0g</strong></span>
             </div>
         </div>
     </div>
@@ -280,11 +294,11 @@
                     <tr>
                         <th>Data</th>
                         <th>Giorno</th>
-                        <th>Stato</th>
                         <th>Ingresso</th>
                         <th>Uscita</th>
                         <th style="text-align: center;">Pausa (1h)</th>
                         <th>Ore Lavorate</th>
+                        <th>Stato</th>
                         <th>Azione</th>
                     </tr>
                 </thead>
@@ -300,7 +314,8 @@
         const STATI_LABELS = {
             lavoro: 'Lavoro',
             festivo: 'Festivo',
-            malattia: 'Malattia'
+            malattia: 'Malattia',
+            ferie: 'Ferie'
         };
         let currentYearMonth = '';
 
@@ -367,7 +382,7 @@
         }
 
         function isAssenzaOreZero(stato) {
-            return stato === 'festivo' || stato === 'malattia';
+            return stato === 'festivo' || stato === 'malattia' || stato === 'ferie';
         }
 
         function caricaMese() {
@@ -398,23 +413,25 @@
                 tr.setAttribute('data-index', index);
                 if (stato === 'festivo') tr.classList.add('stato-festivo');
                 if (stato === 'malattia') tr.classList.add('stato-malattia');
+                if (stato === 'ferie') tr.classList.add('stato-ferie');
 
                 tr.innerHTML = `
                     <td>${formatDateIT(row.date)}</td>
                     <td><strong>${dayName}</strong></td>
-                    <td>
-                        <select class="status-select ${stato !== 'lavoro' ? stato : ''}" onchange="aggiornaStato(${index}, this.value)">
-                            <option value="lavoro" ${stato === 'lavoro' ? 'selected' : ''}>Lavoro</option>
-                            <option value="festivo" ${stato === 'festivo' ? 'selected' : ''}>Festivo</option>
-                            <option value="malattia" ${stato === 'malattia' ? 'selected' : ''}>Malattia</option>
-                        </select>
-                    </td>
                     <td><input type="time" class="inp-ingresso" value="${row.ingresso || ''}" ${assenza ? 'disabled' : ''} onchange="aggiornaDato(${index}, 'ingresso', this.value)"></td>
                     <td><input type="time" class="inp-uscita" value="${row.uscita || ''}" ${assenza ? 'disabled' : ''} onchange="aggiornaDato(${index}, 'uscita', this.value)"></td>
                     <td style="text-align: center;">
                         <input type="checkbox" class="inp-pausa" ${haFattoPausa ? 'checked' : ''} ${assenza ? 'disabled' : ''} onchange="aggiornaDato(${index}, 'pausa', this.checked)">
                     </td>
                     <td><strong class="row-worked-time">${assenza ? STATI_LABELS[stato] : formattareMinuti(minutiLavorati)}</strong></td>
+                    <td>
+                        <select class="status-select ${stato !== 'lavoro' ? stato : ''}" onchange="aggiornaStato(${index}, this.value)">
+                            <option value="lavoro" ${stato === 'lavoro' ? 'selected' : ''}>Lavoro</option>
+                            <option value="festivo" ${stato === 'festivo' ? 'selected' : ''}>Festivo</option>
+                            <option value="malattia" ${stato === 'malattia' ? 'selected' : ''}>Malattia</option>
+                            <option value="ferie" ${stato === 'ferie' ? 'selected' : ''}>Ferie</option>
+                        </select>
+                    </td>
                     <td><button style="color:var(--danger); border:none; background:none; cursor:pointer;" onclick="eliminaRiga(${index})">✕</button></td>
                 `;
                 tbody.appendChild(tr);
@@ -456,6 +473,7 @@
             let giorniLavorativiConteggiati = 0;
             let giorniFestivi = 0;
             let giorniMalattia = 0;
+            let giorniFerie = 0;
 
             const today = new Date();
             const currentWeekNumber = getWeekNumber(today);
@@ -468,6 +486,7 @@
 
                 if (stato === 'festivo') giorniFestivi++;
                 if (stato === 'malattia') giorniMalattia++;
+                if (stato === 'ferie') giorniFerie++;
 
                 const minutiLavorati = isAssenzaOreZero(stato)
                     ? 0
@@ -491,6 +510,7 @@
             document.getElementById('summary-target-month').innerText = `${Math.round(targetMinutiMese / 60)}h`;
             document.getElementById('summary-holidays-month').innerText = `${giorniFestivi}g`;
             document.getElementById('summary-sick-month').innerText = `${giorniMalattia}g`;
+            document.getElementById('summary-vacation-month').innerText = `${giorniFerie}g`;
         }
 
         function calcolaMinuti(ingresso, uscita, haFattoPausa = false) {
@@ -610,6 +630,7 @@
             let totalMinutiMese = 0;
             let giorniFestivi = 0;
             let giorniMalattia = 0;
+            let giorniFerie = 0;
             const tableRows = [];
             const orePerSettimana = {};
 
@@ -627,6 +648,7 @@
 
                 if (stato === 'festivo') giorniFestivi++;
                 if (stato === 'malattia') giorniMalattia++;
+                if (stato === 'ferie') giorniFerie++;
 
                 totalMinutiMese += min;
 
@@ -639,17 +661,17 @@
                 tableRows.push([
                     formatDateIT(row.date),
                     dayName,
-                    STATI_LABELS[stato],
                     assenza ? '-' : (row.ingresso || '-'),
                     assenza ? '-' : (row.uscita || '-'),
                     assenza ? '-' : (haFattoPausa ? '1h' : 'No'),
-                    assenza ? STATI_LABELS[stato] : formattareMinuti(min)
+                    assenza ? STATI_LABELS[stato] : formattareMinuti(min),
+                    STATI_LABELS[stato]
                 ]);
             });
 
             doc.autoTable({
                 startY: 40,
-                head: [['Data', 'Giorno', 'Stato', 'Ingresso', 'Uscita', 'Pausa', 'Ore Lavorate']],
+                head: [['Data', 'Giorno', 'Ingresso', 'Uscita', 'Pausa', 'Ore Lavorate', 'Stato']],
                 body: tableRows,
                 theme: 'striped',
                 headStyles: { fillColor: [44, 62, 80], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -691,7 +713,7 @@
             doc.setTextColor(0);
             doc.text(`TOTALE ORE MESE: ${formattareMinuti(totalMinutiMese)}`, 14, summaryFinalY);
             doc.setFontSize(10);
-            doc.text(`Giorni Festivi: ${giorniFestivi}  |  Giorni Malattia: ${giorniMalattia}`, 14, summaryFinalY + 6);
+            doc.text(`Giorni Festivi: ${giorniFestivi}  |  Giorni Malattia: ${giorniMalattia}  |  Giorni Ferie: ${giorniFerie}`, 14, summaryFinalY + 6);
 
             doc.save(`Presenze_${currentYearMonth}.pdf`);
         }
