@@ -141,16 +141,12 @@
             background-color: var(--vacation-bg);
         }
 
-        input[type="time"], input[type="date"], input[type="month"], input[type="number"], select.status-select {
+        input[type="time"], input[type="date"], input[type="month"], select.status-select {
             padding: 5px 8px;
             border: 1px solid var(--border);
             border-radius: 4px;
             font-size: 0.88rem;
             background-color: #fff;
-        }
-
-        input[type="number"].hours-config {
-            width: 76px;
         }
 
         input:disabled {
@@ -215,25 +211,16 @@
 
         .toolbar {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             margin-bottom: 15px;
             flex-wrap: wrap;
             justify-content: space-between;
-            align-items: center;
         }
 
         .toolbar-left, .toolbar-right {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             align-items: center;
-            flex-wrap: wrap;
-        }
-
-        .config-group {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.88rem;
         }
     </style>
 </head>
@@ -241,7 +228,7 @@
 
     <header>
         <h1>Registro Presenze Lavorative</h1>
-        <p id="header-contract-info">Contratto: 30 Ore Settimanali (5 Giorni)</p>
+        <p>Contratto: 30 Ore Settimanali (5 Giorni) — Festivo: 6h</p>
     </header>
 
     <!-- Card Timbratura Rapida -->
@@ -294,16 +281,6 @@
             <div class="toolbar-left">
                 <label for="month-select"><strong>Mese:</strong></label>
                 <input type="month" id="month-select" onchange="caricaMese()">
-
-                <div class="config-group">
-                    <label for="ore-festivo-input" style="color: var(--holiday-badge); font-weight: 600;">Ore Festivo:</label>
-                    <input type="number" id="ore-festivo-input" class="hours-config" min="0" max="24" step="0.5" value="6" onchange="aggiornaOreStatoConfig('festivo', this.value)">
-                </div>
-
-                <div class="config-group">
-                    <label for="ore-malattia-input" style="color: var(--sick-badge); font-weight: 600;">Ore Malattia:</label>
-                    <input type="number" id="ore-malattia-input" class="hours-config" min="0" max="24" step="0.5" value="0" onchange="aggiornaOreStatoConfig('malattia', this.value)">
-                </div>
             </div>
             <div class="toolbar-right">
                 <button class="btn btn-secondary" onclick="aggiungiRigaGiorno()">+ Aggiungi Giorno</button>
@@ -340,55 +317,10 @@
             malattia: 'Malattia',
             ferie: 'Ferie'
         };
-        const CONFIG_STORAGE_KEY = 'presenze_config_ore_stati';
+        const MINUTI_FESTIVO = 6 * 60; // 6 ore = 360 minuti
         let currentYearMonth = '';
-        let oreStatiConfig = {
-            festivo: 6,
-            malattia: 0
-        };
-
-        function caricaConfigOreStati() {
-            try {
-                const saved = JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY));
-                if (saved) {
-                    if (typeof saved.festivo === 'number' && !isNaN(saved.festivo) && saved.festivo >= 0) {
-                        oreStatiConfig.festivo = saved.festivo;
-                    }
-                    if (typeof saved.malattia === 'number' && !isNaN(saved.malattia) && saved.malattia >= 0) {
-                        oreStatiConfig.malattia = saved.malattia;
-                    }
-                }
-            } catch (e) {
-                // Usa valori predefiniti
-            }
-
-            document.getElementById('ore-festivo-input').value = oreStatiConfig.festivo;
-            document.getElementById('ore-malattia-input').value = oreStatiConfig.malattia;
-            aggiornaIntestazioneContratto();
-        }
-
-        function aggiornaIntestazioneContratto() {
-            document.getElementById('header-contract-info').innerText =
-                `Contratto: 30 Ore Settimanali (5 Giorni) — Festivo: ${oreStatiConfig.festivo}h | Malattia: ${oreStatiConfig.malattia}h`;
-        }
-
-        function aggiornaOreStatoConfig(stato, valore) {
-            const parsed = parseFloat(valore);
-            const oreValide = (!isNaN(parsed) && parsed >= 0) ? parsed : 0;
-            oreStatiConfig[stato] = oreValide;
-            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(oreStatiConfig));
-            document.getElementById(stato === 'festivo' ? 'ore-festivo-input' : 'ore-malattia-input').value = oreValide;
-            aggiornaIntestazioneContratto();
-            caricaMese();
-        }
-
-        function getMinutiDaOre(ore) {
-            return Math.round((Number(ore) || 0) * 60);
-        }
 
         window.onload = function() {
-            caricaConfigOreStati();
-
             const today = new Date();
             const yyyy = today.getFullYear();
             const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -456,9 +388,8 @@
 
         function getMinutiGiorno(row) {
             const stato = row.stato || 'lavoro';
-            if (stato === 'festivo') return getMinutiDaOre(oreStatiConfig.festivo);
-            if (stato === 'malattia') return getMinutiDaOre(oreStatiConfig.malattia);
-            if (stato === 'ferie') return 0;
+            if (stato === 'festivo') return MINUTI_FESTIVO;
+            if (stato === 'malattia' || stato === 'ferie') return 0;
             return calcolaMinuti(row.ingresso, row.uscita, Boolean(row.pausa));
         }
 
@@ -696,7 +627,7 @@
             doc.setFontSize(10);
             doc.setTextColor(100);
             doc.text(`Mese di riferimento: ${currentYearMonth}`, 14, 28);
-            doc.text(`Contratto: 30 ore settimanali (Festivo = ${oreStatiConfig.festivo}h | Malattia = ${oreStatiConfig.malattia}h)`, 14, 34);
+            doc.text(`Contratto: 30 ore settimanali (Festivo = 6h)`, 14, 34);
 
             let totalMinutiMese = 0;
             let giorniFestivi = 0;
