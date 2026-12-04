@@ -280,6 +280,7 @@
                 <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
                 <span class="summary-item" style="color: #555;">Contrattuali: <strong id="summary-target-month">0h</strong></span>
             </div>
+            <span class="summary-sub">Include Lavoro, Festivo, Malattia e Ferie</span>
         </div>
         <div class="summary-card">
             <span>Festivi, Malattia e Ferie (Mese)</span>
@@ -436,13 +437,6 @@
             return getMinutiDaOrario(row);
         }
 
-        function getMinutiLavoratiGiorno(row) {
-            const stato = row.stato || 'lavoro';
-            if (stato === 'festivo') return MINUTI_FESTIVO;
-            if (stato === 'lavoro') return getMinutiDaOrario(row);
-            return 0;
-        }
-
         function formattaEtichettaOreGiorno(row) {
             const stato = row.stato || 'lavoro';
             const min = getMinutiGiorno(row);
@@ -538,7 +532,7 @@
             const storageKey = getStorageKey(currentYearMonth);
             const data = JSON.parse(localStorage.getItem(storageKey)) || [];
 
-            let minLavoratiMese = 0;
+            let minTotaliMese = 0;
             let minTotaliSettimana = 0;
             let giorniLavorativiConteggiati = 0;
             let giorniFestivi = 0;
@@ -566,11 +560,11 @@
                     minFerieMese += getMinutiDaOrario(row);
                 }
 
-                const minLavGiorno = getMinutiLavoratiGiorno(row);
-                minLavoratiMese += minLavGiorno;
+                const minGiorno = getMinutiGiorno(row);
+                minTotaliMese += minGiorno;
 
                 if (getWeekNumber(dateObj) === currentWeekNumber && dateObj.getFullYear() === today.getFullYear()) {
-                    minTotaliSettimana += getMinutiGiorno(row);
+                    minTotaliSettimana += minGiorno;
                 }
 
                 if (dayOfWeek >= 1 && dayOfWeek <= 5) {
@@ -581,7 +575,7 @@
             const targetMinutiMese = (giorniLavorativiConteggiati / 5) * 30 * 60;
 
             document.getElementById('summary-worked-week').innerText = formattareMinuti(minTotaliSettimana);
-            document.getElementById('summary-worked-month').innerText = formattareMinuti(minLavoratiMese);
+            document.getElementById('summary-worked-month').innerText = formattareMinuti(minTotaliMese);
             document.getElementById('summary-target-month').innerText = `${Math.round(targetMinutiMese / 60)}h`;
             document.getElementById('summary-holidays-month').innerText = `${giorniFestivi}g`;
             document.getElementById('summary-sick-month').innerText = `${giorniMalattia}g`;
@@ -700,7 +694,7 @@
             doc.text(`Mese di riferimento: ${currentYearMonth}`, 14, 28);
             doc.text(`Contratto: 30 ore settimanali (Festivo = 6h | Ferie e Malattia = ore da orario)`, 14, 34);
 
-            let totalMinutiLavoratiMese = 0;
+            let totalMinutiConteggiatiMese = 0;
             let totalMinutiFerieMese = 0;
             let totalMinutiMalattiaMese = 0;
             let giorniFestivi = 0;
@@ -723,22 +717,21 @@
 
                 if (stato === 'festivo') {
                     giorniFestivi++;
-                    totalMinutiLavoratiMese += minGiorno;
                 } else if (stato === 'malattia') {
                     giorniMalattia++;
                     totalMinutiMalattiaMese += minGiorno;
                 } else if (stato === 'ferie') {
                     giorniFerie++;
                     totalMinutiFerieMese += minGiorno;
-                } else {
-                    totalMinutiLavoratiMese += minGiorno;
                 }
+
+                totalMinutiConteggiatiMese += minGiorno;
 
                 const weekNum = getWeekNumber(dateObj);
                 if (!orePerSettimana[weekNum]) {
                     orePerSettimana[weekNum] = 0;
                 }
-                orePerSettimana[weekNum] += getMinutiGiorno(row);
+                orePerSettimana[weekNum] += minGiorno;
 
                 tableRows.push([
                     formatDateIT(row.date),
@@ -793,7 +786,7 @@
 
             doc.setFontSize(11);
             doc.setTextColor(0);
-            doc.text(`TOTALE ORE LAVORATE MESE: ${formattareMinuti(totalMinutiLavoratiMese)}`, 14, summaryFinalY);
+            doc.text(`TOTALE ORE MESE (INCL. FESTIVI, FERIE E MALATTIA): ${formattareMinuti(totalMinutiConteggiatiMese)}`, 14, summaryFinalY);
             doc.setFontSize(10);
             doc.text(`Giorni Festivi: ${giorniFestivi}`, 14, summaryFinalY + 6);
             doc.text(`Ferie: ${giorniFerie}g (${formattareMinuti(totalMinutiFerieMese)})  |  Malattia: ${giorniMalattia}g (${formattareMinuti(totalMinutiMalattiaMese)})`, 14, summaryFinalY + 12);
