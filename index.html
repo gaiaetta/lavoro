@@ -36,7 +36,7 @@
             background-color: var(--bg);
             color: var(--text);
             padding: 20px;
-            max-width: 1120px;
+            max-width: 1160px;
             margin: 0 auto;
         }
 
@@ -184,7 +184,7 @@
 
         .summary-cards {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
             gap: 15px;
             margin-bottom: 20px;
         }
@@ -206,9 +206,17 @@
         }
 
         .summary-card div {
-            font-size: 1.15rem;
+            font-size: 1.1rem;
             font-weight: bold;
             color: var(--primary);
+        }
+
+        .summary-sub {
+            display: block;
+            font-size: 0.82rem;
+            color: #64748b;
+            margin-top: 6px;
+            font-weight: 500;
         }
 
         .toolbar {
@@ -231,7 +239,7 @@
 
     <header>
         <h1>Registro Presenze Lavorative</h1>
-        <p>Contratto: 30 Ore Settimanali (5 Giorni) — Festivo: 6h</p>
+        <p>Contratto: 30 Ore Settimanali (5 Giorni) — Festivo: 6h — Ferie e Malattia: ore da orario</p>
     </header>
 
     <!-- Card Timbratura Rapida -->
@@ -253,7 +261,7 @@
         <div class="summary-card">
             <span>Riepilogo Settimanale</span>
             <div>
-                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-week">0h 0m</strong></span>
+                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-week">0h 00m</strong></span>
                 <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
                 <span style="display:inline; color: #555;">Contrattuali: <strong>30h</strong></span>
             </div>
@@ -261,7 +269,7 @@
         <div class="summary-card">
             <span>Riepilogo Mensile</span>
             <div>
-                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-month">0h 0m</strong></span>
+                <span style="display:inline; color: var(--primary);">Lavorate: <strong id="summary-worked-month">0h 00m</strong></span>
                 <span style="display:inline; margin: 0 8px; color: #ccc;">|</span>
                 <span style="display:inline; color: #555;">Contrattuali: <strong id="summary-target-month">0h</strong></span>
             </div>
@@ -271,10 +279,11 @@
             <div>
                 <span style="display:inline; color: var(--holiday-badge);">Festivi: <strong id="summary-holidays-month">0g</strong></span>
                 <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
-                <span style="display:inline; color: var(--sick-badge);">Malattia: <strong id="summary-sick-month">0g</strong></span>
+                <span style="display:inline; color: var(--sick-badge);">Malattia: <strong id="summary-sick-month">0g (<span id="summary-sick-hours">0h 00m</span>)</strong></span>
                 <span style="display:inline; margin: 0 6px; color: #ccc;">|</span>
-                <span style="display:inline; color: var(--vacation-badge);">Ferie: <strong id="summary-vacation-month">0g</strong></span>
+                <span style="display:inline; color: var(--vacation-badge);">Ferie: <strong id="summary-vacation-month">0g (<span id="summary-vacation-hours">0h 00m</span>)</strong></span>
             </div>
+            <span class="summary-sub">Totale ore Ferie + Malattia: <strong id="summary-leave-total-hours">0h 00m</strong></span>
         </div>
     </div>
 
@@ -301,7 +310,7 @@
                         <th>Ingresso</th>
                         <th>Uscita</th>
                         <th style="text-align: center;">Pausa (1h)</th>
-                        <th>Ore Lavorate</th>
+                        <th>Ore Conteggiate</th>
                         <th>Stato</th>
                         <th>Azione</th>
                     </tr>
@@ -407,14 +416,36 @@
         }
 
         function isBloccoOrari(stato) {
-            return stato === 'festivo' || stato === 'malattia' || stato === 'ferie';
+            return stato === 'festivo';
         }
 
+        // Restituisce i minuti calcolati dall'orario (ingresso, uscita, pausa)
+        function getMinutiDaOrario(row) {
+            return calcolaMinuti(row.ingresso, row.uscita, Boolean(row.pausa));
+        }
+
+        // Restituisce i minuti validi per il giorno in base allo stato
         function getMinutiGiorno(row) {
             const stato = row.stato || 'lavoro';
             if (stato === 'festivo') return MINUTI_FESTIVO;
-            if (stato === 'malattia' || stato === 'ferie') return 0;
-            return calcolaMinuti(row.ingresso, row.uscita, Boolean(row.pausa));
+            return getMinutiDaOrario(row);
+        }
+
+        // Restituisce i minuti da conteggiare come ore lavorate (Lavoro + Festivo)
+        function getMinutiLavoratiGiorno(row) {
+            const stato = row.stato || 'lavoro';
+            if (stato === 'festivo') return MINUTI_FESTIVO;
+            if (stato === 'lavoro') return getMinutiDaOrario(row);
+            return 0;
+        }
+
+        function formattaEtichettaOreGiorno(row) {
+            const stato = row.stato || 'lavoro';
+            const min = getMinutiGiorno(row);
+            const formatted = formattareMinuti(min);
+            if (stato === 'ferie') return `${formatted} (Ferie)`;
+            if (stato === 'malattia') return `${formatted} (Malattia)`;
+            return formatted;
         }
 
         function caricaMese() {
@@ -435,11 +466,9 @@
                 const bloccoOrari = isBloccoOrari(stato);
                 const [y, m, d] = row.date.split('-').map(Number);
                 const dateObj = new Date(y, m - 1, d);
-                const dayOfWeek = dateObj.getDay();
-                const dayName = DAYS_IT[dayOfWeek] || '';
+                const dayName = DAYS_IT[dateObj.getDay()] || '';
 
                 const haFattoPausa = Boolean(row.pausa);
-                const minutiLavorati = getMinutiGiorno(row);
 
                 const tr = document.createElement('tr');
                 tr.setAttribute('data-index', index);
@@ -455,7 +484,7 @@
                     <td style="text-align: center;">
                         <input type="checkbox" class="inp-pausa" ${haFattoPausa ? 'checked' : ''} ${bloccoOrari ? 'disabled' : ''} onchange="aggiornaDato(${index}, 'pausa', this.checked)">
                     </td>
-                    <td><strong class="row-worked-time">${formattareMinuti(minutiLavorati)}</strong></td>
+                    <td><strong class="row-worked-time">${formattaEtichettaOreGiorno(row)}</strong></td>
                     <td>
                         <select class="status-select ${stato !== 'lavoro' ? stato : ''}" onchange="aggiornaStato(${index}, this.value)">
                             <option value="lavoro" ${stato === 'lavoro' ? 'selected' : ''}>Lavoro</option>
@@ -500,12 +529,14 @@
             const storageKey = getStorageKey(currentYearMonth);
             const data = JSON.parse(localStorage.getItem(storageKey)) || [];
 
-            let minTotaliMese = 0;
-            let minTotaliSettimana = 0;
+            let minLavoratiMese = 0;
+            let minLavoratiSettimana = 0;
             let giorniLavorativiConteggiati = 0;
             let giorniFestivi = 0;
             let giorniMalattia = 0;
             let giorniFerie = 0;
+            let minMalattiaMese = 0;
+            let minFerieMese = 0;
 
             const today = new Date();
             const currentWeekNumber = getWeekNumber(today);
@@ -517,14 +548,20 @@
                 const dayOfWeek = dateObj.getDay();
 
                 if (stato === 'festivo') giorniFestivi++;
-                if (stato === 'malattia') giorniMalattia++;
-                if (stato === 'ferie') giorniFerie++;
+                if (stato === 'malattia') {
+                    giorniMalattia++;
+                    minMalattiaMese += getMinutiDaOrario(row);
+                }
+                if (stato === 'ferie') {
+                    giorniFerie++;
+                    minFerieMese += getMinutiDaOrario(row);
+                }
 
-                const minutiLavorati = getMinutiGiorno(row);
-                minTotaliMese += minutiLavorati;
+                const minLavGiorno = getMinutiLavoratiGiorno(row);
+                minLavoratiMese += minLavGiorno;
 
                 if (getWeekNumber(dateObj) === currentWeekNumber && dateObj.getFullYear() === today.getFullYear()) {
-                    minTotaliSettimana += minutiLavorati;
+                    minLavoratiSettimana += minLavGiorno;
                 }
 
                 if (dayOfWeek >= 1 && dayOfWeek <= 5) {
@@ -534,12 +571,15 @@
 
             const targetMinutiMese = (giorniLavorativiConteggiati / 5) * 30 * 60;
 
-            document.getElementById('summary-worked-week').innerText = formattareMinuti(minTotaliSettimana);
-            document.getElementById('summary-worked-month').innerText = formattareMinuti(minTotaliMese);
+            document.getElementById('summary-worked-week').innerText = formattareMinuti(minLavoratiSettimana);
+            document.getElementById('summary-worked-month').innerText = formattareMinuti(minLavoratiMese);
             document.getElementById('summary-target-month').innerText = `${Math.round(targetMinutiMese / 60)}h`;
             document.getElementById('summary-holidays-month').innerText = `${giorniFestivi}g`;
             document.getElementById('summary-sick-month').innerText = `${giorniMalattia}g`;
+            document.getElementById('summary-sick-hours').innerText = formattareMinuti(minMalattiaMese);
             document.getElementById('summary-vacation-month').innerText = `${giorniFerie}g`;
+            document.getElementById('summary-vacation-hours').innerText = formattareMinuti(minFerieMese);
+            document.getElementById('summary-leave-total-hours').innerText = formattareMinuti(minMalattiaMese + minFerieMese);
         }
 
         function calcolaMinuti(ingresso, uscita, haFattoPausa = false) {
@@ -571,13 +611,11 @@
             localStorage.setItem(storageKey, JSON.stringify(data));
 
             const row = data[index];
-            const minutiLavorati = getMinutiGiorno(row);
-
             const tr = document.querySelector(`tr[data-index="${index}"]`);
             if (tr) {
                 const timeCell = tr.querySelector('.row-worked-time');
                 if (timeCell) {
-                    timeCell.innerText = formattareMinuti(minutiLavorati);
+                    timeCell.innerText = formattaEtichettaOreGiorno(row);
                 }
             }
 
@@ -600,7 +638,7 @@
 
             if (row) {
                 if (isBloccoOrari(row.stato)) {
-                    alert(`Oggi è impostato come "${STATI_LABELS[row.stato]}". Cambia lo stato in "Lavoro" per registrare un'uscita.`);
+                    alert(`Oggi è impostato come "${STATI_LABELS[row.stato]}". Cambia lo stato per registrare un'uscita con orario.`);
                     return;
                 }
                 if (!row.ingresso) row.ingresso = '08:30';
@@ -651,9 +689,11 @@
             doc.setFontSize(10);
             doc.setTextColor(100);
             doc.text(`Mese di riferimento: ${currentYearMonth}`, 14, 28);
-            doc.text(`Contratto: 30 ore settimanali (Festivo = 6h)`, 14, 34);
+            doc.text(`Contratto: 30 ore settimanali (Festivo = 6h | Ferie e Malattia = ore da orario)`, 14, 34);
 
-            let totalMinutiMese = 0;
+            let totalMinutiLavoratiMese = 0;
+            let totalMinutiFerieMese = 0;
+            let totalMinutiMalattiaMese = 0;
             let giorniFestivi = 0;
             let giorniMalattia = 0;
             let giorniFerie = 0;
@@ -663,26 +703,33 @@
             data.forEach(row => {
                 const stato = row.stato || 'lavoro';
                 const bloccoOrari = isBloccoOrari(stato);
+                const minGiorno = getMinutiGiorno(row);
 
-                if (stato === 'lavoro' && !row.ingresso && !row.uscita) return;
+                if (!bloccoOrari && !row.ingresso && !row.uscita && minGiorno === 0) return;
 
                 const [y, m, d] = row.date.split('-').map(Number);
                 const dateObj = new Date(y, m - 1, d);
                 const dayName = DAYS_IT[dateObj.getDay()] || '';
                 const haFattoPausa = Boolean(row.pausa);
-                const min = getMinutiGiorno(row);
 
-                if (stato === 'festivo') giorniFestivi++;
-                if (stato === 'malattia') giorniMalattia++;
-                if (stato === 'ferie') giorniFerie++;
-
-                totalMinutiMese += min;
+                if (stato === 'festivo') {
+                    giorniFestivi++;
+                    totalMinutiLavoratiMese += minGiorno;
+                } else if (stato === 'malattia') {
+                    giorniMalattia++;
+                    totalMinutiMalattiaMese += minGiorno;
+                } else if (stato === 'ferie') {
+                    giorniFerie++;
+                    totalMinutiFerieMese += minGiorno;
+                } else {
+                    totalMinutiLavoratiMese += minGiorno;
+                }
 
                 const weekNum = getWeekNumber(dateObj);
                 if (!orePerSettimana[weekNum]) {
                     orePerSettimana[weekNum] = 0;
                 }
-                orePerSettimana[weekNum] += min;
+                orePerSettimana[weekNum] += getMinutiLavoratiGiorno(row);
 
                 tableRows.push([
                     formatDateIT(row.date),
@@ -690,14 +737,14 @@
                     bloccoOrari ? '-' : (row.ingresso || '-'),
                     bloccoOrari ? '-' : (row.uscita || '-'),
                     bloccoOrari ? '-' : (haFattoPausa ? '1h' : 'No'),
-                    formattareMinuti(min),
+                    formattaEtichettaOreGiorno(row),
                     STATI_LABELS[stato]
                 ]);
             });
 
             doc.autoTable({
                 startY: 40,
-                head: [['Data', 'Giorno', 'Ingresso', 'Uscita', 'Pausa', 'Ore Lavorate', 'Stato']],
+                head: [['Data', 'Giorno', 'Ingresso', 'Uscita', 'Pausa', 'Ore Conteggiate', 'Stato']],
                 body: tableRows,
                 theme: 'striped',
                 headStyles: { fillColor: [44, 62, 80], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -706,7 +753,7 @@
 
             let finalY = doc.lastAutoTable.finalY + 12;
 
-            if (finalY > 220) {
+            if (finalY > 215) {
                 doc.addPage();
                 finalY = 20;
             }
@@ -725,7 +772,7 @@
 
             doc.autoTable({
                 startY: finalY + 4,
-                head: [['Periodo', 'Ore Totali']],
+                head: [['Periodo', 'Ore Lavorate']],
                 body: summaryRows,
                 theme: 'plain',
                 headStyles: { fillColor: [220, 224, 230], textColor: [44, 62, 80], fontStyle: 'bold' },
@@ -737,9 +784,10 @@
 
             doc.setFontSize(11);
             doc.setTextColor(0);
-            doc.text(`TOTALE ORE MESE: ${formattareMinuti(totalMinutiMese)}`, 14, summaryFinalY);
+            doc.text(`TOTALE ORE LAVORATE MESE: ${formattareMinuti(totalMinutiLavoratiMese)}`, 14, summaryFinalY);
             doc.setFontSize(10);
-            doc.text(`Giorni Festivi: ${giorniFestivi}  |  Giorni Malattia: ${giorniMalattia}  |  Giorni Ferie: ${giorniFerie}`, 14, summaryFinalY + 6);
+            doc.text(`Giorni Festivi: ${giorniFestivi}`, 14, summaryFinalY + 6);
+            doc.text(`Ferie: ${giorniFerie}g (${formattareMinuti(totalMinutiFerieMese)})  |  Malattia: ${giorniMalattia}g (${formattareMinuti(totalMinutiMalattiaMese)})`, 14, summaryFinalY + 12);
 
             doc.save(`Presenze_${currentYearMonth}.pdf`);
         }
